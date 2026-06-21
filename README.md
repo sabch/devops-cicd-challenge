@@ -1,11 +1,16 @@
 # DevOps O&Si Challenge — Dockerized Web Server with CI/CD
 
 A minimal nginx-based web server, containerized with Docker, built and
-published automatically via GitHub Actions, and deployable to OpenShift
-(or any local Docker host).
+published automatically via GitHub Actions, and deployed to OpenShift.
 
-The page displays: **"Hello DevOps O&Si `<Name>` + the date/time the
-container started"** — so every fresh build/deploy visibly proves the
+**Live deployment:**
+https://devops-cicd-challenge-artur-sahurov-dev.apps.rm1.0a51.p1.openshiftapps.com
+
+**Source repo:** https://github.com/sabch/devops-cicd-challenge
+**Image:** https://hub.docker.com/r/sabchy/devops-cicd-challenge
+
+The page displays: **"Hello DevOps O&Si Arturs" + the date/time the
+container started** — so every fresh build/deploy visibly proves the
 pipeline ran.
 
 ---
@@ -39,9 +44,6 @@ devops-cicd-challenge/
   template with the `CANDIDATE_NAME` environment variable and the
   current timestamp, then starts nginx in the foreground.
 
-**Before building:** open `Dockerfile` and `openshift/deployment.yaml`
-and replace `YourName` / `YOUR_DOCKERHUB_USERNAME` with your own values.
-
 ---
 
 ## 3. Docker Containerization
@@ -51,6 +53,15 @@ Build the image locally:
 ```bash
 docker build -t devops-cicd-challenge:local .
 ```
+
+Run it:
+
+```bash
+docker run -d --name devops-cicd-challenge -p 8080:8080 \
+  -e CANDIDATE_NAME="Arturs" devops-cicd-challenge:local
+```
+
+Visit `http://localhost:8080`.
 
 Design choices for an efficient, best-practice image:
 - Small Alpine-based base image.
@@ -62,20 +73,18 @@ Design choices for an efficient, best-practice image:
 
 ## 4. Container Registry
 
-Image is published to **Docker Hub**: `YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge`
-
-Manual push (for local testing, before wiring up CI/CD):
+Image is published to **Docker Hub**: `sabchy/devops-cicd-challenge`
 
 ```bash
 docker login
-docker tag devops-cicd-challenge:local YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge:latest
-docker push YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge:latest
+docker tag devops-cicd-challenge:local sabchy/devops-cicd-challenge:latest
+docker push sabchy/devops-cicd-challenge:latest
 ```
 
-Once published, anyone can pull it directly:
+Anyone can pull it directly:
 
 ```bash
-docker pull YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge:latest
+docker pull sabchy/devops-cicd-challenge:latest
 ```
 
 ---
@@ -92,81 +101,79 @@ Defined in `.github/workflows/docker-build-push.yml`.
 3. Log in to Docker Hub
 4. Build the image and push it tagged both `:latest` and `:<commit-sha>`
 
-### One-time setup
+### One-time setup performed
 
-1. Push this project to a GitHub repository.
-2. In Docker Hub, create an **Access Token** (Account Settings → Security).
-3. In the GitHub repo, go to **Settings → Secrets and variables → Actions**
-   and add:
-   - `DOCKERHUB_USERNAME` — your Docker Hub username
-   - `DOCKERHUB_TOKEN` — the access token from step 2
-4. Edit `IMAGE_NAME` in the workflow file to match your Docker Hub username.
-5. Commit and push to `main` — the Actions tab will show the pipeline run.
+1. Created a Docker Hub Access Token (Account Settings → Security).
+2. Added two GitHub repo secrets (Settings → Secrets and variables → Actions):
+   - `DOCKERHUB_USERNAME`
+   - `DOCKERHUB_TOKEN`
+3. Pushed to `main` — pipeline runs automatically on every push, visible
+   under the repo's **Actions** tab.
 
 ---
 
-## 6. Deployment — OpenShift (trial cluster)
+## 6. Deployment — OpenShift (Developer Sandbox)
 
-1. Sign up for a free [Red Hat OpenShift trial](https://www.redhat.com/en/technologies/cloud-computing/openshift/try-it) (60 days).
-2. Install the `oc` CLI and log in:
+1. Used the free **OpenShift Developer Sandbox**
+   (https://developers.redhat.com/developer-sandbox) — an instant, hosted
+   cluster with no installation required (the "Red Hat OpenShift Container
+   Platform" self-managed trial is a different product that requires
+   installing OpenShift on your own infrastructure — not needed here).
+2. Installed the `oc` CLI and logged in:
    ```bash
    oc login --token=<your-token> --server=<your-cluster-api-url>
    ```
-3. Create (or select) a project:
-   ```bash
-   oc new-project devops-challenge
-   ```
-4. Apply the manifests:
+3. Applied the manifests:
    ```bash
    oc apply -f openshift/deployment.yaml
    oc apply -f openshift/service.yaml
    oc apply -f openshift/route.yaml
    ```
-5. Get the public URL:
+4. Got the public URL:
    ```bash
    oc get route devops-cicd-challenge -o jsonpath='{.spec.host}'
    ```
-6. Open `https://<that-host>` in a browser — you should see the
-   "Hello DevOps O&Si" page with the current date.
-
-**Environment variables:** `CANDIDATE_NAME` is set in
-`openshift/deployment.yaml` under `env:`. Edit it there to display your
-own name.
 
 ---
 
-## 7. Deployment — Local Docker (alternative)
+## 7. Run and Verify
 
-If you don't want to wait on a cluster, this is fully equivalent locally:
+Visit the Route URL above. You should see:
+> Hello DevOps O&Si Arturs
+> `<current date and time>`
 
-```bash
-docker run -d \
-  --name devops-cicd-challenge \
-  -p 8080:8080 \
-  -e CANDIDATE_NAME="Your Name" \
-  YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge:latest
-```
-
----
-
-## 8. Run and Verify
-
-- **OpenShift:** visit the Route URL printed in step 6 above.
-- **Local Docker:** visit `http://localhost:8080`.
-- You should see:
-  > Hello DevOps O&Si `<Your Name>`
-  > `<current date and time>`
-
-To confirm the pipeline is actually driving deployments (not just a
-static page), redeploy and check that the timestamp updates:
+To prove the pipeline is actually driving deployments (not a static page),
+redeploy and confirm the timestamp updates:
 
 ```bash
-# OpenShift
 oc rollout restart deployment/devops-cicd-challenge
-
-# Local Docker
-docker restart devops-cicd-challenge
 ```
+
+---
+
+## 8. Troubleshooting Notes (real issues hit during this build)
+
+**1. `chmod: Operation not permitted` during `docker build`**
+The base image already runs as a non-root user by default, so a plain
+`RUN chmod +x` on a root-owned copied file fails. Fixed by setting the
+permission directly during copy instead: `COPY --chmod=755 ...`.
+
+**2. `Permission denied` writing `index.html` at container startup, only
+on OpenShift (worked fine locally)**
+OpenShift assigns each pod a random, non-deterministic UID at runtime —
+but always sets the container's **primary group to `0` (root)**. Granting
+group-write access in the image (`chown nginx:0` + `chmod 770` on the
+target directory) makes the directory writable under both contexts:
+locally via the owning user, and on OpenShift via the shared root group.
+
+**3. Pod kept running an old, broken image even after `oc rollout restart`**
+Docker Hub's registry/CDN briefly served a stale manifest for the mutable
+`:latest` tag right after a push, so OpenShift kept re-pulling the same
+old (broken) layer despite `imagePullPolicy: Always`. Deploying against
+the exact commit-SHA tag (also pushed by the pipeline alongside `:latest`)
+bypassed this, since that tag is immutable and uniquely identifies the
+build. Diagnosed by comparing `docker pull` + `id`/`ls -la` output locally
+against what `oc debug deployment/...` showed running in the cluster.
 
 ---
 
@@ -174,14 +181,14 @@ docker restart devops-cicd-challenge
 
 - **Why nginx-unprivileged + port 8080:** OpenShift's default Security
   Context Constraints (SCC) forbid containers from running as root or
-  binding to ports below 1024. Using an image built for this avoids
-  needing custom SCCs.
+  binding to ports below 1024.
 - **Image tagging strategy:** every build is tagged with both `latest`
   and the Git commit SHA, so any previous build can be redeployed
-  precisely if needed.
+  precisely, and the SHA tag sidesteps registry caching issues with
+  mutable tags.
 - **Secrets:** Docker Hub credentials are stored as encrypted GitHub
   Actions secrets, never committed to the repo.
 - **Possible extensions:** add a `test` stage to the pipeline (e.g.
   `curl` the running container and check for HTTP 200 before
   considering the build successful), or trigger an OpenShift rollout
-  automatically from the pipeline via `oc` CLI / webhook once deployed.
+  automatically from the pipeline via the `oc` CLI.
