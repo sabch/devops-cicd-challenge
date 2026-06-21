@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-cicd-challenge
+  labels:
+    app: devops-cicd-challenge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devops-cicd-challenge
+  template:
+    metadata:
+      labels:
+        app: devops-cicd-challenge
+    spec:
+      containers:
+        - name: devops-cicd-challenge
+          # Change YOUR_DOCKERHUB_USERNAME to match your Docker Hub account
+          image: docker.io/YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CANDIDATE_NAME
+              value: "YourName"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 15
