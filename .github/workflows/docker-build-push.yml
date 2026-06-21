@@ -6,7 +6,7 @@ on:
 
 env:
   # Change this to your-dockerhub-username/devops-cicd-challenge
-  IMAGE_NAME: YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge
+  IMAGE_NAME: sabchy/devops-cicd-challenge
 
 jobs:
   build-and-push:
