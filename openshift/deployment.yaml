@@ -17,12 +17,12 @@ spec:
       containers:
         - name: devops-cicd-challenge
           # Change YOUR_DOCKERHUB_USERNAME to match your Docker Hub account
-          image: docker.io/YOUR_DOCKERHUB_USERNAME/devops-cicd-challenge:latest
+          image: docker.io/sabchy/devops-cicd-challenge:latest
           ports:
             - containerPort: 8080
           env:
             - name: CANDIDATE_NAME
-              value: "YourName"
+              value: "Arturs"
           resources:
             requests:
               cpu: 50m
