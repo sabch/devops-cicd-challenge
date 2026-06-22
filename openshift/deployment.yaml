@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: devops-cicd-challenge
-          image: docker.io/sabchy/devops-cicd-challenge:71383d51ada06799f5272f4584dc88c49947f073
+          image: docker.io/sabchy/devops-cicd-challenge:ba02bd3ff11f14deecf410374beaa220fa22a243
           ports:
             - containerPort: 8080
           env:

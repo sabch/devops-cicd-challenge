@@ -9,9 +9,12 @@ https://devops-cicd-challenge-artur-sahurov-dev.apps.rm1.0a51.p1.openshiftapps.c
 **Source repo:** https://github.com/sabch/devops-cicd-challenge
 **Image:** https://hub.docker.com/r/sabchy/devops-cicd-challenge
 
-The page displays: **"Hello DevOps O&Si Arturs" + the date/time the
-container started** — so every fresh build/deploy visibly proves the
-pipeline ran.
+> Note: this runs on the free OpenShift Developer Sandbox, which
+> auto-idles workloads after extended inactivity. If the link above isn't
+> loading, it just needs a quick restart — see [section 9](#9-openshift-developer-sandbox-auto-idle).
+
+The page displays **"Hello DevOps O&Si Arturs"**, the current date/time
+the container started, and the VodafoneZiggo logo.
 
 ---
 
@@ -21,11 +24,11 @@ pipeline ran.
 devops-cicd-challenge/
 ├── app/
 │   ├── index.html.template   # webpage with __NAME__ / __DATE__ placeholders
-│   ├── ziggo.png             #image
-│   └── entrypoint.sh         # fills placeholders at container startup
+│   ├── entrypoint.sh          # fills placeholders at container startup
+│   └── ziggo.png              # company logo shown on the page
 ├── Dockerfile
 ├── .github/workflows/
-│   └── docker-build-push.yml # CI/CD pipeline
+│   └── docker-build-push.yml  # CI/CD pipeline
 ├── openshift/
 │   ├── deployment.yaml
 │   ├── service.yaml
@@ -37,13 +40,15 @@ devops-cicd-challenge/
 
 ## 2. Web Server and Webpage
 
-- Base web server: **nginx** (via `nginxinc/nginx-unprivileged`, an
+- Base web server: **nginx**, via `nginxinc/nginx-unprivileged` — an
   official image pre-configured to run as a non-root user and listen on
-  port `8080` — required because OpenShift assigns containers a random
-  non-root UID by default and blocks privileged port 80).
+  port `8080`, since OpenShift assigns containers a random non-root UID
+  by default and blocks privileged port 80.
 - `entrypoint.sh` substitutes `__NAME__` and `__DATE__` in the HTML
   template with the `CANDIDATE_NAME` environment variable and the
-  current timestamp, then starts nginx in the foreground.
+  current local timestamp, then starts nginx in the foreground.
+- The VodafoneZiggo logo (`ziggo.png`) is copied into the image alongside
+  the page and displayed above the heading.
 
 ---
 
@@ -66,9 +71,11 @@ Visit `http://localhost:8080`.
 
 Design choices for an efficient, best-practice image:
 - Small Alpine-based base image.
-- Only two files copied in (`COPY` layers kept minimal for build cache).
+- Minimal `COPY` layers, kept separate for effective build caching.
 - Runs as a non-root user (OpenShift/Kubernetes best practice).
-- Single responsibility entrypoint script, no unnecessary packages installed.
+- `tzdata` installed and `TZ` set so timestamps reflect local time
+  (Europe/Amsterdam) instead of UTC.
+- Single-responsibility entrypoint script, no unnecessary packages.
 
 ---
 
@@ -108,18 +115,19 @@ Defined in `.github/workflows/docker-build-push.yml`.
 2. Added two GitHub repo secrets (Settings → Secrets and variables → Actions):
    - `DOCKERHUB_USERNAME`
    - `DOCKERHUB_TOKEN`
-3. Pushed to `main` — pipeline runs automatically on every push, visible
-   under the repo's **Actions** tab.
+3. Pushed to `main` — the pipeline runs automatically on every push,
+   visible under the repo's **Actions** tab.
 
 ---
 
 ## 6. Deployment — OpenShift (Developer Sandbox)
 
 1. Used the free **OpenShift Developer Sandbox**
-   (https://developers.redhat.com/developer-sandbox) — an instant, hosted
-   cluster with no installation required (the "Red Hat OpenShift Container
-   Platform" self-managed trial is a different product that requires
-   installing OpenShift on your own infrastructure — not needed here).
+   (https://developers.redhat.com/developer-sandbox) — an instant,
+   hosted cluster with no installation required. (Note: the "Red Hat
+   OpenShift Container Platform" self-managed trial is a *different*
+   product that requires installing OpenShift on your own
+   infrastructure — not needed for this challenge.)
 2. Installed the `oc` CLI and logged in:
    ```bash
    oc login --token=<your-token> --server=<your-cluster-api-url>
@@ -135,16 +143,33 @@ Defined in `.github/workflows/docker-build-push.yml`.
    oc get route devops-cicd-challenge -o jsonpath='{.spec.host}'
    ```
 
+`openshift/deployment.yaml` pins the image to an exact commit-SHA tag
+(rather than `:latest`) — see the troubleshooting notes below for why.
+
 ---
 
-## 7. Run and Verify
+## 7. Updating the Deployment
 
-Visit the Route URL above. You should see:
-> Hello DevOps O&Si Arturs
-> `<current date and time>`
+The full loop used any time the app changes:
 
-To prove the pipeline is actually driving deployments (not a static page),
-redeploy and confirm the timestamp updates:
+1. Edit code (e.g. `app/index.html.template`, `Dockerfile`).
+2. `docker build` + `docker run` locally to sanity-check.
+3. `git add . && git commit -m "..." && git push` — triggers the pipeline.
+4. Wait for the GitHub Actions run to go green.
+5. `git log -1 --format=%H` to get the new commit SHA.
+6. Update the `image:` tag in `openshift/deployment.yaml` to that SHA.
+7. `oc apply -f openshift/deployment.yaml`
+8. `oc get pods` until `Running` / `1/1`, then verify the live URL.
+
+---
+
+## 8. Run and Verify
+
+Visit the Route URL above. You should see the logo, the greeting, and
+the current local date/time.
+
+To prove the pipeline is actually driving deployments (not a static
+page), redeploy and confirm the timestamp updates:
 
 ```bash
 oc rollout restart deployment/devops-cicd-challenge
@@ -152,40 +177,67 @@ oc rollout restart deployment/devops-cicd-challenge
 
 ---
 
-## 8. Troubleshooting Notes (real issues hit during this build)
+## 9. OpenShift Developer Sandbox auto-idle
+
+The free sandbox automatically scales workloads to 0 replicas after
+extended inactivity (or if a deployment ever enters a crash loop). This
+is expected platform behavior, not an application bug. If the live URL
+isn't responding, bring it back in seconds:
+
+```bash
+oc scale deployment/devops-cicd-challenge --replicas=1
+oc get pods
+```
+
+---
+
+## 10. Troubleshooting Notes (real issues hit during this build)
 
 **1. `chmod: Operation not permitted` during `docker build`**
 The base image already runs as a non-root user by default, so a plain
 `RUN chmod +x` on a root-owned copied file fails. Fixed by setting the
 permission directly during copy instead: `COPY --chmod=755 ...`.
 
-**2. `Permission denied` writing `index.html` at container startup, only
-on OpenShift (worked fine locally)**
-OpenShift assigns each pod a random, non-deterministic UID at runtime —
-but always sets the container's **primary group to `0` (root)**. Granting
-group-write access in the image (`chown nginx:0` + `chmod 770` on the
-target directory) makes the directory writable under both contexts:
+**2. `Permission denied` writing `index.html` at container startup —
+worked fine locally, failed only on OpenShift**
+OpenShift assigns each pod a random, non-deterministic UID at runtime,
+but always sets the container's **primary group to `0` (root)**.
+Granting group-write access in the image (`chown nginx:0` + `chmod 770`
+on the target directory) makes the directory writable in both contexts:
 locally via the owning user, and on OpenShift via the shared root group.
+Diagnosed using `oc debug deployment/...` to get an interactive shell
+with the exact runtime UID/GID OpenShift assigns.
 
-**3. Pod kept running an old, broken image even after `oc rollout restart`**
-Docker Hub's registry/CDN briefly served a stale manifest for the mutable
-`:latest` tag right after a push, so OpenShift kept re-pulling the same
-old (broken) layer despite `imagePullPolicy: Always`. Deploying against
-the exact commit-SHA tag (also pushed by the pipeline alongside `:latest`)
-bypassed this, since that tag is immutable and uniquely identifies the
-build. Diagnosed by comparing `docker pull` + `id`/`ls -la` output locally
-against what `oc debug deployment/...` showed running in the cluster.
+**3. Pod kept running an old, broken image even after
+`oc rollout restart`**
+Docker Hub's registry/CDN briefly served a stale manifest for the
+mutable `:latest` tag right after a push, so OpenShift kept re-pulling
+the same old layer. Deploying against the exact commit-SHA tag (also
+pushed by the pipeline alongside `:latest`) bypassed this, since that
+tag is immutable and uniquely identifies the build.
+
+**4. Page showed a time 2 hours behind local time**
+Containers default to UTC. Fixed by installing `tzdata` in the image
+and setting `ENV TZ=Europe/Amsterdam`.
+
+**5. `git push` rejected — file exceeds GitHub's 100 MB limit**
+The `oc.exe` CLI binary was accidentally staged alongside the project
+files. Removed it from tracking and added it to `.gitignore`:
+```bash
+git rm --cached oc.exe
+echo oc.exe >> .gitignore
+```
 
 ---
 
-## 9. Additional Considerations
+## 11. Additional Considerations
 
 - **Why nginx-unprivileged + port 8080:** OpenShift's default Security
   Context Constraints (SCC) forbid containers from running as root or
   binding to ports below 1024.
 - **Image tagging strategy:** every build is tagged with both `latest`
   and the Git commit SHA, so any previous build can be redeployed
-  precisely, and the SHA tag sidesteps registry caching issues with
+  precisely, and the SHA tag sidesteps registry caching issues tied to
   mutable tags.
 - **Secrets:** Docker Hub credentials are stored as encrypted GitHub
   Actions secrets, never committed to the repo.
