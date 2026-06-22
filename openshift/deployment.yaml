@@ -16,8 +16,7 @@ spec:
     spec:
       containers:
         - name: devops-cicd-challenge
-          # Change YOUR_DOCKERHUB_USERNAME to match your Docker Hub account
-          image: docker.io/sabchy/devops-cicd-challenge:a2e581516fdfdce798545a8c1a9baea3fe191ad5
+          image: docker.io/sabchy/devops-cicd-challenge:0718f1ae37278ab643c9c6ab1fe99d5a216891f6
           ports:
             - containerPort: 8080
           env:

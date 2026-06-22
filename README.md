@@ -21,6 +21,7 @@ pipeline ran.
 devops-cicd-challenge/
 ├── app/
 │   ├── index.html.template   # webpage with __NAME__ / __DATE__ placeholders
+│   ├── ziggo.png             #image
 │   └── entrypoint.sh         # fills placeholders at container startup
 ├── Dockerfile
 ├── .github/workflows/

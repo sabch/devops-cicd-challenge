@@ -16,10 +16,22 @@
       margin: 0;
       text-align: center;
     }
+
+    .logo {
+      max-width: 400px;
+      width: 80%;
+      height: auto;
+      margin-bottom: 2rem;
+      border-radius: 8px;
+      background: white;
+      padding: 10px;
+    }
+
     h1 {
       font-size: 2.5rem;
       margin-bottom: 0.5rem;
     }
+
     h2 {
       font-size: 1.5rem;
       color: #CADCFC;
@@ -28,7 +40,11 @@
   </style>
 </head>
 <body>
+
+  <img src="ziggo.png" alt="VodafoneZiggo Logo" class="logo">
+
   <h1>Hello DevOps O&amp;Si __NAME__</h1>
   <h2>__DATE__</h2>
+
 </body>
 </html>
