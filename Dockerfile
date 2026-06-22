@@ -6,7 +6,7 @@ FROM nginxinc/nginx-unprivileged:1.27-alpine
 ENV CANDIDATE_NAME="Arturs"
 
 COPY app/index.html.template /usr/share/nginx/html/index.html.template
-COPY app/ziggo.png" /usr/share/nginx/html/ziggo.png
+COPY app/ziggo.png /usr/share/nginx/html/ziggo.png
 COPY --chmod=755 app/entrypoint.sh /entrypoint.sh
 
 USER root
